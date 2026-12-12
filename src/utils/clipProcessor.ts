@@ -8,7 +8,7 @@
  * 4. Cleans up temporary files
  */
 
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { transcribeAndExtractAmount } from './sttUtils';
 import { useDetectorStore } from '../store/detectorStore';
 import { useSalesStore } from '../store/salesStore';
@@ -26,7 +26,6 @@ export interface ClipProcessingResult {
  */
 export async function processDetectorClip(
   clipUri: string,
-  apiKey: string,
   detectionId: string
 ): Promise<ClipProcessingResult> {
   const startTime = Date.now();
@@ -36,9 +35,9 @@ export async function processDetectorClip(
   while (retryCount <= maxRetries) {
     try {
       // Transcribe and extract amount
-      const result = await transcribeAndExtractAmount(clipUri, apiKey);
+      const amount = await transcribeAndExtractAmount(clipUri);
 
-      if (!result) {
+      if (!amount) {
         if (retryCount < maxRetries) {
           retryCount++;
           console.log(`STT failed, retrying (${retryCount}/${maxRetries})...`);
@@ -57,8 +56,7 @@ export async function processDetectorClip(
 
       // Update detection with results
       useDetectorStore.getState().updateDetection(detectionId, {
-        transcription: result.transcription,
-        amount: result.amount,
+        amount,
         isProcessed: true,
       });
 
@@ -67,8 +65,7 @@ export async function processDetectorClip(
 
       return {
         success: true,
-        transcription: result.transcription,
-        amount: result.amount,
+        amount,
         latencyMs: Date.now() - startTime,
       };
     } catch (error) {

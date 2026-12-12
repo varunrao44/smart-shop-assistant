@@ -278,7 +278,7 @@ export async function runQuickDemo() {
   }
 }
 
-export function clearDemoData() {
+export async function clearDemoData(): Promise<void> {
   useInventoryStore.setState({ products: [] });
   useSalesStore.setState({
     sales: [],
@@ -288,4 +288,10 @@ export function clearDemoData() {
     comboStats: {},
   });
   useRestockStore.setState({ restocks: [] });
+
+  await Promise.all([
+    useInventoryStore.getState().saveToStorage(),
+    useSalesStore.getState().saveToStorage(),
+    useRestockStore.getState().saveToStorage(),
+  ]);
 }

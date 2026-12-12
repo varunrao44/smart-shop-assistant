@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { accountStorage } from '../services/accountStorage';
 
 export interface ChatMessage {
   id: string;
@@ -56,22 +56,24 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
   loadFromStorage: async () => {
     try {
-      const data = await AsyncStorage.getItem(STORAGE_KEY);
+      const data = await accountStorage.getItem(STORAGE_KEY);
       if (data) {
         const messages = JSON.parse(data);
         set({ messages });
+      } else {
+        set({ messages: [] });
       }
     } catch (error) {
       console.error('Failed to load chat from storage:', error);
-      // Reset to empty state on error
       set({ messages: [] });
+      throw error;
     }
   },
 
   saveToStorage: async () => {
     try {
       const { messages } = get();
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+      await accountStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
     } catch (error) {
       console.error('Failed to save chat to storage:', error);
       // Don't throw - allow app to continue

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { accountStorage } from '../services/accountStorage';
 
 export interface DetectorConfig {
   enabled: boolean;
@@ -164,13 +164,24 @@ export const useDetectorStore = create<DetectorStore>((set, get) => ({
 
   loadFromStorage: async () => {
     try {
-      const data = await AsyncStorage.getItem(STORAGE_KEY);
+      const data = await accountStorage.getItem(STORAGE_KEY);
       if (data) {
         const parsed = JSON.parse(data);
         set({
           config: { ...defaultConfig, ...parsed.config },
           detectionHistory: parsed.detectionHistory || [],
           stats: parsed.stats || get().stats,
+        });
+      } else {
+        set({
+          config: defaultConfig,
+          detectionHistory: [],
+          stats: {
+            totalDetections: 0,
+            truePositives: 0,
+            falsePositives: 0,
+            averageLatencyMs: 0,
+          },
         });
       }
     } catch (error) {
@@ -180,13 +191,14 @@ export const useDetectorStore = create<DetectorStore>((set, get) => ({
         detectionHistory: [],
         stats: get().stats,
       });
+      throw error;
     }
   },
 
   saveToStorage: async () => {
     try {
       const { config, detectionHistory, stats } = get();
-      await AsyncStorage.setItem(
+      await accountStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({ config, detectionHistory, stats })
       );

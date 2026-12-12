@@ -1,63 +1,58 @@
+import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import { callGemini } from '../services/geminiClient';
+
 /**
- * Transcribe audio using OpenAI Whisper API and extract amount
+ * Transcribe audio with Gemini and extract the payment amount.
  */
-export async function transcribeAndExtractAmount(
-  audioUri: string,
-  apiKey: string
-): Promise<number | null> {
+export async function transcribeAndExtractAmount(audioUri: string): Promise<number | null> {
   try {
-    // Transcribe audio using Whisper
-    const transcription = await transcribeAudio(audioUri, apiKey);
-    
-    // Extract amount from transcription
-    const amount = extractAmount(transcription);
-    
-    return amount;
+    const { audioBase64, mimeType } = await readAudio(audioUri);
+    const result = await callGemini<{ transcription: string }>('/api/gemini/transcribe', {
+      audioBase64,
+      mimeType,
+    });
+    return extractAmount(result.transcription);
   } catch (error) {
     console.error('STT error:', error);
     throw error;
   }
 }
 
-/**
- * Transcribe audio file using OpenAI Whisper API
- */
-async function transcribeAudio(audioUri: string, apiKey: string): Promise<string> {
-  try {
-    // Create form data
-    const formData = new FormData();
-    
-    // Add audio file
-    const audioFile = {
-      uri: audioUri,
-      type: 'audio/m4a',
-      name: 'audio.m4a',
-    } as any;
-    
-    formData.append('file', audioFile);
-    formData.append('model', 'whisper-1');
-    formData.append('language', 'en'); // Can also support 'hi' for Hindi
-
-    // Call Whisper API
-    const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(`Whisper API error: ${errorData.error?.message || response.statusText}`);
+async function readAudio(audioUri: string): Promise<{ audioBase64: string; mimeType: string }> {
+  if (Platform.OS === 'web') {
+    try {
+      const blob = await fetch(audioUri).then((response) => {
+        if (!response.ok) throw new Error('Could not read the recorded audio.');
+        return response.blob();
+      });
+      const audioBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result !== 'string') {
+            reject(new Error('Could not encode the recorded audio.'));
+            return;
+          }
+          resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+        };
+        reader.onerror = () =>
+          reject(reader.error || new Error('Could not encode the recorded audio.'));
+        reader.readAsDataURL(blob);
+      });
+      return {
+        audioBase64,
+        mimeType: blob.type.startsWith('audio/') ? blob.type.split(';')[0] : 'audio/webm',
+      };
+    } finally {
+      URL.revokeObjectURL(audioUri);
     }
-
-    const data = await response.json();
-    return data.text || '';
-  } catch (error) {
-    console.error('Transcription error:', error);
-    throw error;
   }
+
+  const audioBase64 = await FileSystem.readAsStringAsync(audioUri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  const mimeType = audioUri.toLowerCase().endsWith('.wav') ? 'audio/wav' : 'audio/mp4';
+  return { audioBase64, mimeType };
 }
 
 /**

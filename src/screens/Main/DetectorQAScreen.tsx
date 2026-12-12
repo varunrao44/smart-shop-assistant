@@ -23,8 +23,6 @@ import { processDetectorClip, saveClipForQA } from '../../utils/clipProcessor';
 import { colors, spacing, typography, borderRadius, shadows } from '../../utils/theme';
 import { preventDoubleTap } from '../../utils/performance';
 
-const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
-
 export default function DetectorQAScreen() {
   const detectionHistory = useDetectorStore((state) => state.detectionHistory);
   const stats = useDetectorStore((state) => state.stats);
@@ -36,11 +34,6 @@ export default function DetectorQAScreen() {
   const [isSimulating, setIsSimulating] = useState(false);
 
   const handleSimulateWake = preventDoubleTap(async () => {
-    if (!OPENAI_API_KEY) {
-      Alert.alert('Error', 'OpenAI API key not configured');
-      return;
-    }
-
     setIsSimulating(true);
 
     try {

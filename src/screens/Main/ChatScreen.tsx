@@ -25,8 +25,6 @@ import {
   shadows,
 } from '../../utils/theme';
 
-const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
-
 const QUICK_ACTIONS = [
   { id: 'sales', label: { en: 'Today Sales', hi: 'आज की बिक्री', kn: 'ಇಂದಿನ ಮಾರಾಟ' }, query: { en: 'How much did I sell today?', hi: 'आज की बिक्री क्या है?', kn: 'ಇಂದು ಎಷ್ಟು ಮಾರಾಟವಾಯಿತು?' } },
   { id: 'lowstock', label: { en: 'Low Stock', hi: 'कम स्टॉक', kn: 'ಕಡಿಮೆ ಸ್ಟಾಕ್' }, query: { en: 'What is low in stock?', hi: 'कम स्टॉक क्या है?', kn: 'ಕಡಿಮೆ ಸ್ಟಾಕ್ ಯಾವುದು?' } },
@@ -59,11 +57,6 @@ export default function ChatScreen() {
     const messageText = text || inputText.trim();
     if (!messageText || isLoading) return;
 
-    if (!OPENAI_API_KEY) {
-      Alert.alert('Error', 'OpenAI API key not configured. Please add EXPO_PUBLIC_OPENAI_API_KEY to your .env file.');
-      return;
-    }
-
     // Detect language
     const detectedLang = detectLanguage(messageText);
     const replyLang = detectedLang !== 'en' ? detectedLang : selectedLanguage;
@@ -86,7 +79,7 @@ export default function ChatScreen() {
       }));
 
       // Get AI response
-      const response = await getAIResponse(messageText, conversationHistory, OPENAI_API_KEY);
+      const response = await getAIResponse(messageText, conversationHistory);
 
       // Add assistant message
       addMessage({
@@ -98,7 +91,10 @@ export default function ChatScreen() {
       console.error('Chat error:', error);
       addMessage({
         role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again.',
+        content:
+          error instanceof Error
+            ? error.message
+            : 'Sorry, I encountered an error. Please try again.',
         language: replyLang,
       });
     } finally {

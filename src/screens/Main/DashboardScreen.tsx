@@ -16,10 +16,13 @@ import { useNavigation } from '@react-navigation/native';
 import { useInventoryStore } from '../../store/inventoryStore';
 import { useSalesStore } from '../../store/salesStore';
 import { useRestockStore } from '../../store/restockStore';
+import { useShopContextStore } from '../../store/shopContextStore';
+import { useChatStore } from '../../store/chatStore';
+import { useDetectorStore } from '../../store/detectorStore';
 import { daysUntilExpiry } from '../../utils/expiryUtils';
 import { getProductImageSource } from '../../utils/productImages';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { runQuickDemo, clearDemoData } from '../../utils/demoHelper';
+import { clearAccountData } from '../../services/accountStorage';
 
 export default function DashboardScreen() {
   const navigation = useNavigation();
@@ -113,9 +116,16 @@ export default function DashboardScreen() {
         {
           text: 'Clear',
           style: 'destructive',
-          onPress: () => {
-            clearDemoData();
-            Alert.alert('Success', 'Sample data cleared');
+          onPress: async () => {
+            try {
+              await clearDemoData();
+              Alert.alert('Success', 'Sample data cleared');
+            } catch (error) {
+              Alert.alert(
+                'Error',
+                error instanceof Error ? error.message : 'Failed to clear sample data.'
+              );
+            }
           },
         },
       ]
@@ -125,7 +135,7 @@ export default function DashboardScreen() {
   const handleResetApp = () => {
     Alert.alert(
       'Reset App Data',
-      'This will clear all products and sales. Continue?',
+      'This clears all shop data, chat history, and detection history for your account. Continue?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -133,18 +143,21 @@ export default function DashboardScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await AsyncStorage.clear();
-              useInventoryStore.setState({ products: [] });
-              useSalesStore.setState({
-                sales: [],
-                totalToday: 0,
-                lastTenSales: [],
-                hourlyStats: {},
-                comboStats: {},
-              });
-              Alert.alert('Success', 'App data cleared. Please reload the app.');
+              await clearAccountData();
+              await Promise.all([
+                useInventoryStore.getState().loadFromStorage(),
+                useSalesStore.getState().loadFromStorage(),
+                useRestockStore.getState().loadFromStorage(),
+                useDetectorStore.getState().loadFromStorage(),
+                useShopContextStore.getState().loadFromStorage(),
+                useChatStore.getState().loadFromStorage(),
+              ]);
+              Alert.alert('Success', 'Account data cleared.');
             } catch (error) {
-              Alert.alert('Error', 'Failed to clear data');
+              Alert.alert(
+                'Error',
+                error instanceof Error ? error.message : 'Failed to clear account data.'
+              );
             }
           },
         },

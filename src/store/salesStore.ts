@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { accountStorage } from '../services/accountStorage';
 
 export interface Sale {
   id: string;
@@ -87,7 +87,7 @@ export const useSalesStore = create<SalesStore>((set, get) => ({
 
   loadFromStorage: async () => {
     try {
-      const data = await AsyncStorage.getItem(STORAGE_KEY);
+      const data = await accountStorage.getItem(STORAGE_KEY);
       if (data) {
         const parsed = JSON.parse(data);
         const sales = parsed.sales || parsed; // Support old format
@@ -113,18 +113,26 @@ export const useSalesStore = create<SalesStore>((set, get) => ({
         
         set({ sales, lastTenSales, hourlyStats, comboStats });
         get().computeTotalToday();
+      } else {
+        set({
+          sales: [],
+          totalToday: 0,
+          lastTenSales: [],
+          hourlyStats: {},
+          comboStats: {},
+        });
       }
     } catch (error) {
       console.error('Failed to load sales from storage:', error);
-      // Reset to empty state on error
       set({ sales: [], lastTenSales: [], hourlyStats: {}, comboStats: {}, totalToday: 0 });
+      throw error;
     }
   },
 
   saveToStorage: async () => {
     try {
       const { sales, lastTenSales, hourlyStats, comboStats } = get();
-      await AsyncStorage.setItem(
+      await accountStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({ sales, lastTenSales, hourlyStats, comboStats })
       );

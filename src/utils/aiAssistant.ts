@@ -3,6 +3,7 @@ import { useSalesStore } from '../store/salesStore';
 import { useRestockStore } from '../store/restockStore';
 import { useShopContextStore } from '../store/shopContextStore';
 import { getEarliestExpiry, daysUntilExpiry } from './expiryUtils';
+import { callGemini } from '../services/geminiClient';
 
 /**
  * Detect language from user input
@@ -169,12 +170,11 @@ ${JSON.stringify(contextSummary, null, 2)}`;
 }
 
 /**
- * Call OpenAI API for chat completion
+ * Call the server-side Gemini chat endpoint
  */
 export async function getAIResponse(
   userMessage: string,
-  conversationHistory: Array<{ role: string; content: string }>,
-  apiKey: string
+  conversationHistory: Array<{ role: string; content: string }>
 ): Promise<string> {
   const contextSummary = buildContextSummary();
   
@@ -194,33 +194,13 @@ export async function getAIResponse(
   
   const systemPrompt = getSystemPrompt(contextSummary, responseLanguage);
 
-  const messages = [
-    { role: 'system', content: systemPrompt },
-    ...conversationHistory.slice(-10), // Last 5 exchanges
-    { role: 'user', content: userMessage },
-  ];
-
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages,
-        temperature: 0.7,
-        max_tokens: 200,
-      }),
+    const response = await callGemini<{ text: string }>('/api/gemini/chat', {
+      message: userMessage,
+      conversationHistory: conversationHistory.slice(-10),
+      systemPrompt,
     });
-
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return data.choices[0]?.message?.content || 'Sorry, I could not process that.';
+    return response.text;
   } catch (error) {
     console.error('AI Assistant error:', error);
     throw error;

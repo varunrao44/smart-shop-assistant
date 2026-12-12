@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { accountStorage } from '../services/accountStorage';
 
 export interface ShopContext {
   shopName: string;
@@ -67,22 +67,24 @@ export const useShopContextStore = create<ShopContextStore>((set, get) => ({
 
   loadFromStorage: async () => {
     try {
-      const data = await AsyncStorage.getItem(STORAGE_KEY);
+      const data = await accountStorage.getItem(STORAGE_KEY);
       if (data) {
         const context = JSON.parse(data);
         set({ context: { ...defaultContext, ...context } });
+      } else {
+        set({ context: defaultContext });
       }
     } catch (error) {
       console.error('Failed to load shop context from storage:', error);
-      // Reset to default context on error
       set({ context: defaultContext });
+      throw error;
     }
   },
 
   saveToStorage: async () => {
     try {
       const { context } = get();
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(context));
+      await accountStorage.setItem(STORAGE_KEY, JSON.stringify(context));
     } catch (error) {
       console.error('Failed to save shop context to storage:', error);
       // Don't throw - allow app to continue

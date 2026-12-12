@@ -14,8 +14,6 @@ import { useShopContextStore } from '../store/shopContextStore';
 import { processDetectorClip } from './clipProcessor';
 import { Alert } from 'react-native';
 
-const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
-
 class DetectorHandler {
   private wakeUnsubscribe: (() => void) | null = null;
   private clipReadyUnsubscribe: (() => void) | null = null;
@@ -83,11 +81,6 @@ class DetectorHandler {
    * Handle clip ready event
    */
   private async handleClipReady(event: ClipReadyEvent): Promise<void> {
-    if (!OPENAI_API_KEY) {
-      console.error('OpenAI API key not configured');
-      return;
-    }
-
     // Find the most recent unprocessed detection
     const detectionHistory = useDetectorStore.getState().detectionHistory;
     const detection = detectionHistory.find((d) => !d.isProcessed);
@@ -103,7 +96,7 @@ class DetectorHandler {
     });
 
     // Process the clip
-    const result = await processDetectorClip(event.uri, OPENAI_API_KEY, detection.id);
+    const result = await processDetectorClip(event.uri, detection.id);
 
     if (result.success && result.amount) {
       // Show notification to user

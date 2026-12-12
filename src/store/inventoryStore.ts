@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { accountStorage } from '../services/accountStorage';
 
 export interface Product {
   id: string;
@@ -50,21 +50,23 @@ export const useInventoryStore = create<InventoryStore>((set, get) => ({
 
   loadFromStorage: async () => {
     try {
-      const data = await AsyncStorage.getItem(STORAGE_KEY);
+      const data = await accountStorage.getItem(STORAGE_KEY);
       if (data) {
         const products = JSON.parse(data);
         set({ products });
+      } else {
+        set({ products: [] });
       }
     } catch (error) {
       console.error('[InventoryStore] Failed to load from storage:', error);
-      // Continue with empty state rather than crashing
+      throw error;
     }
   },
 
   saveToStorage: async () => {
     try {
       const { products } = get();
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+      await accountStorage.setItem(STORAGE_KEY, JSON.stringify(products));
     } catch (error) {
       console.error('[InventoryStore] Failed to save to storage:', error);
       // Non-blocking - user can continue using app

@@ -32,41 +32,24 @@ export default function ShelfAnalysisScreen() {
   const [products, setProducts] = useState<DetectedProduct[]>([]);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [hasAttemptedAnalysis, setHasAttemptedAnalysis] = useState(false);
-  
-  // Get API key from environment variable
-  const apiKey = process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
+  const [analysisError, setAnalysisError] = useState('');
 
-  // Auto-analyze if API key is present
   useEffect(() => {
-    if (apiKey && apiKey.trim() && photoUri && !hasAttemptedAnalysis && !isAnalyzing) {
-      console.log('Auto-analyzing image with API key...');
+    if (photoUri && !hasAttemptedAnalysis && !isAnalyzing) {
       setHasAttemptedAnalysis(true);
       handleAnalyze();
     }
-  }, [apiKey, photoUri, hasAttemptedAnalysis]);
+  }, [photoUri, hasAttemptedAnalysis, isAnalyzing]);
 
   const handleAnalyze = async () => {
-    if (!apiKey || !apiKey.trim()) {
-      Alert.alert(
-        'API Key Missing',
-        'Please add your OpenAI API key to the .env file:\nEXPO_PUBLIC_OPENAI_API_KEY=your_key_here'
-      );
-      return;
-    }
-
-    console.log('Starting analysis...');
+    setAnalysisError('');
     setIsAnalyzing(true);
     try {
-      console.log('Calling analyzeShelfImage with photoUri:', photoUri);
-      const detected = await analyzeShelfImage(photoUri, apiKey.trim());
-      console.log('Analysis complete, detected products:', detected.length);
+      const detected = await analyzeShelfImage(photoUri);
       setProducts(detected);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Analysis error:', error);
-      Alert.alert(
-        'Analysis Failed',
-        error.message || 'Failed to analyze image. Please try again.'
-      );
+      setAnalysisError(error instanceof Error ? error.message : 'Failed to analyze image.');
     } finally {
       setIsAnalyzing(false);
     }
@@ -126,43 +109,35 @@ export default function ShelfAnalysisScreen() {
     setProducts(updated);
   };
 
-  // Show loading or setup screen if no products yet
   if (products.length === 0) {
-    if (!apiKey || !apiKey.trim()) {
-      // No API key configured
-      return (
-        <SafeAreaView style={styles.container}>
-          <ScrollView contentContainerStyle={styles.setupContainer}>
-            <Image source={{ uri: photoUri }} style={styles.previewImage} />
-            
-            <View style={styles.setupCard}>
-              <Sparkles size={48} color="#4F46E5" />
-              <Text style={styles.setupTitle}>API Key Required</Text>
-              <Text style={styles.setupSubtitle}>
-                Add your OpenAI API key to .env file
-              </Text>
-
-              <Text style={styles.helpText}>
-                1. Open .env file in project root{'\n'}
-                2. Add: EXPO_PUBLIC_OPENAI_API_KEY=your_key{'\n'}
-                3. Get key from: platform.openai.com/api-keys{'\n'}
-                4. Restart the app
-              </Text>
-            </View>
-          </ScrollView>
-        </SafeAreaView>
-      );
-    }
-
-    // API key present, show analyzing state
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.analyzingContainer}>
+        <ScrollView contentContainerStyle={styles.setupContainer}>
           <Image source={{ uri: photoUri }} style={styles.previewImage} />
-          <ActivityIndicator size="large" color="#4F46E5" style={styles.loader} />
-          <Text style={styles.analyzingText}>Analyzing products...</Text>
-          <Text style={styles.analyzingSubtext}>This may take a few seconds</Text>
-        </View>
+          <View style={styles.setupCard}>
+            {isAnalyzing ? (
+              <>
+                <ActivityIndicator size="large" color="#4F46E5" />
+                <Text style={styles.setupTitle}>Analyzing products...</Text>
+                <Text style={styles.setupSubtitle}>This may take a few seconds.</Text>
+              </>
+            ) : (
+              <>
+                <Sparkles size={48} color="#4F46E5" />
+                <Text style={styles.setupTitle}>
+                  {analysisError ? 'Analysis could not be completed' : 'No products detected'}
+                </Text>
+                <Text style={styles.setupSubtitle}>
+                  {analysisError || 'Try another photo with products clearly visible.'}
+                </Text>
+                <TouchableOpacity style={styles.analyzeButton} onPress={handleAnalyze}>
+                  <Sparkles size={18} color="#fff" />
+                  <Text style={styles.analyzeButtonText}>Try again</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -250,6 +225,7 @@ export default function ShelfAnalysisScreen() {
           onPress={() => {
             setProducts([]);
             setHasAttemptedAnalysis(false);
+            setAnalysisError('');
           }}
         >
           <Sparkles size={20} color="#6B7280" />

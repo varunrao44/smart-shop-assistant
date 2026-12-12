@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { accountStorage } from '../services/accountStorage';
 import { useInventoryStore } from './inventoryStore';
 
 export interface Restock {
@@ -117,22 +117,24 @@ export const useRestockStore = create<RestockStore>((set, get) => ({
 
   loadFromStorage: async () => {
     try {
-      const data = await AsyncStorage.getItem(STORAGE_KEY);
+      const data = await accountStorage.getItem(STORAGE_KEY);
       if (data) {
         const restocks = JSON.parse(data);
         set({ restocks });
+      } else {
+        set({ restocks: [] });
       }
     } catch (error) {
       console.error('Failed to load restocks from storage:', error);
-      // Reset to empty state on error
       set({ restocks: [] });
+      throw error;
     }
   },
 
   saveToStorage: async () => {
     try {
       const { restocks } = get();
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(restocks));
+      await accountStorage.setItem(STORAGE_KEY, JSON.stringify(restocks));
     } catch (error) {
       console.error('Failed to save restocks to storage:', error);
       // Don't throw - allow app to continue

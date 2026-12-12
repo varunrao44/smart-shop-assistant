@@ -25,10 +25,8 @@ export default function ListenScreen() {
   const [customAmount, setCustomAmount] = useState('');
   const [countdown, setCountdown] = useState(0);
   const [autoRecordTimer, setAutoRecordTimer] = useState<NodeJS.Timeout | null>(null);
+  const [errorMessage, setErrorMessage] = useState('');
   
-  // Get API key from environment variable
-  const apiKey = process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
-
   const startPulse = () => {
     Animated.loop(
       Animated.sequence([
@@ -52,11 +50,13 @@ export default function ListenScreen() {
   };
 
   const handlePressIn = async () => {
+    setErrorMessage('');
     try {
       await startRecording();
       setIsRecording(true);
       startPulse();
     } catch (error: any) {
+      setErrorMessage(error.message || 'Failed to start recording.');
       Alert.alert('Error', error.message || 'Failed to start recording');
     }
   };
@@ -69,19 +69,8 @@ export default function ListenScreen() {
 
       const audioUri = await stopRecording();
 
-      // Check if API key is configured
-      if (!apiKey) {
-        setIsProcessing(false);
-        Alert.alert(
-          'API Key Missing',
-          'Please add your OpenAI API key to the .env file:\nEXPO_PUBLIC_OPENAI_API_KEY=your_key_here',
-          [{ text: 'OK' }]
-        );
-        return;
-      }
-
       // Transcribe and extract amount
-      const amount = await transcribeAndExtractAmount(audioUri, apiKey);
+      const amount = await transcribeAndExtractAmount(audioUri);
 
       setIsProcessing(false);
 
@@ -108,6 +97,7 @@ export default function ListenScreen() {
       (navigation.navigate as any)('Suggestions', { amount });
     } catch (error: any) {
       setIsProcessing(false);
+      setErrorMessage(error.message || 'Failed to process audio.');
       Alert.alert('Error', error.message || 'Failed to process audio');
     }
   };
@@ -150,17 +140,8 @@ export default function ListenScreen() {
   };
 
   const handleSimulateUPI = async () => {
+    setErrorMessage('');
     try {
-      // Check if API key is configured
-      if (!apiKey) {
-        Alert.alert(
-          'API Key Missing',
-          'Please add your OpenAI API key to the .env file:\nEXPO_PUBLIC_OPENAI_API_KEY=your_key_here',
-          [{ text: 'OK' }]
-        );
-        return;
-      }
-
       // Start recording
       await startRecording();
       setIsRecording(true);
@@ -188,7 +169,7 @@ export default function ListenScreen() {
           const audioUri = await stopRecording();
 
           // Transcribe and extract amount
-          const amount = await transcribeAndExtractAmount(audioUri, apiKey);
+          const amount = await transcribeAndExtractAmount(audioUri);
 
           setIsProcessing(false);
 
@@ -216,6 +197,7 @@ export default function ListenScreen() {
         } catch (error: any) {
           setIsProcessing(false);
           setCountdown(0);
+          setErrorMessage(error.message || 'Failed to process audio.');
           Alert.alert('Error', error.message || 'Failed to process audio');
         }
       }, 5000);
@@ -223,6 +205,7 @@ export default function ListenScreen() {
       setAutoRecordTimer(timer);
     } catch (error: any) {
       setCountdown(0);
+      setErrorMessage(error.message || 'Failed to start recording.');
       Alert.alert('Error', error.message || 'Failed to start recording');
     }
   };
@@ -240,6 +223,7 @@ export default function ListenScreen() {
             ? 'Processing...'
             : 'Press and hold to record UPI soundbox'}
         </Text>
+        {errorMessage ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
         {!isRecording && !isProcessing && (
           <Text style={styles.demoHint}>
             💡 Use Demo Mode below for testing without recording
@@ -384,6 +368,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#6B7280',
     textAlign: 'center',
+    marginBottom: 8,
+  },
+  errorMessage: {
+    color: '#B91C1C',
+    fontSize: 14,
+    textAlign: 'center',
+    marginHorizontal: 24,
     marginBottom: 8,
   },
   demoHint: {
