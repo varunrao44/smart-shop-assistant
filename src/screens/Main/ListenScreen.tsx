@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
+  Platform,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
@@ -11,10 +12,11 @@ import {
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Mic, Play, Edit3, X, Volume2 } from 'lucide-react-native';
+import { Mic, X, Volume2 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { startRecording, stopRecording } from '../../utils/audioUtils';
 import { transcribeAndExtractAmount } from '../../utils/sttUtils';
+import { hasUsedLiveVoiceTrial } from '../../services/geminiClient';
 
 export default function ListenScreen() {
   const navigation = useNavigation();
@@ -23,9 +25,26 @@ export default function ListenScreen() {
   const [pulseAnim] = useState(new Animated.Value(1));
   const [showCustomInput, setShowCustomInput] = useState(false);
   const [customAmount, setCustomAmount] = useState('');
-  const [countdown, setCountdown] = useState(0);
-  const [autoRecordTimer, setAutoRecordTimer] = useState<NodeJS.Timeout | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [liveTrialUsed, setLiveTrialUsed] = useState(false);
+  const [isCheckingTrial, setIsCheckingTrial] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    void hasUsedLiveVoiceTrial()
+      .then((used) => {
+        if (active) setLiveTrialUsed(used);
+      })
+      .catch((error: unknown) => {
+        console.error('Could not check live voice trial:', error);
+      })
+      .finally(() => {
+        if (active) setIsCheckingTrial(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   
   const startPulse = () => {
     Animated.loop(
@@ -50,6 +69,7 @@ export default function ListenScreen() {
   };
 
   const handlePressIn = async () => {
+    if (isRecording || isProcessing || liveTrialUsed || isCheckingTrial) return;
     setErrorMessage('');
     try {
       await startRecording();
@@ -62,6 +82,7 @@ export default function ListenScreen() {
   };
 
   const handlePressOut = async () => {
+    if (!isRecording) return;
     try {
       stopPulse();
       setIsRecording(false);
@@ -73,6 +94,7 @@ export default function ListenScreen() {
       const amount = await transcribeAndExtractAmount(audioUri);
 
       setIsProcessing(false);
+      setLiveTrialUsed(true);
 
       if (amount === null) {
         Alert.alert(
@@ -97,35 +119,10 @@ export default function ListenScreen() {
       (navigation.navigate as any)('Suggestions', { amount });
     } catch (error: any) {
       setIsProcessing(false);
+      setLiveTrialUsed(true);
       setErrorMessage(error.message || 'Failed to process audio.');
       Alert.alert('Error', error.message || 'Failed to process audio');
     }
-  };
-
-  const handleDemoMode = async () => {
-    Alert.alert(
-      'Demo Mode',
-      'Select a sample payment amount to test:',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: '₹45',
-          onPress: () => (navigation.navigate as any)('Suggestions', { amount: 45 }),
-        },
-        {
-          text: '₹50',
-          onPress: () => (navigation.navigate as any)('Suggestions', { amount: 50 }),
-        },
-        {
-          text: '₹100',
-          onPress: () => (navigation.navigate as any)('Suggestions', { amount: 100 }),
-        },
-        {
-          text: 'Custom Amount',
-          onPress: () => setShowCustomInput(true),
-        },
-      ]
-    );
   };
 
   const handleCustomAmountSubmit = () => {
@@ -139,75 +136,17 @@ export default function ListenScreen() {
     (navigation.navigate as any)('Suggestions', { amount });
   };
 
+  const handleWebPress = async () => {
+    if (isRecording) {
+      await handlePressOut();
+    } else {
+      await handlePressIn();
+    }
+  };
+
   const handleSimulateUPI = async () => {
     setErrorMessage('');
-    try {
-      // Start recording
-      await startRecording();
-      setIsRecording(true);
-      startPulse();
-      setCountdown(5);
-
-      // Countdown timer
-      let timeLeft = 5;
-      const countdownInterval = setInterval(() => {
-        timeLeft--;
-        setCountdown(timeLeft);
-        if (timeLeft <= 0) {
-          clearInterval(countdownInterval);
-        }
-      }, 1000);
-
-      // Auto-stop after 5 seconds
-      const timer = setTimeout(async () => {
-        try {
-          stopPulse();
-          setIsRecording(false);
-          setCountdown(0);
-          setIsProcessing(true);
-
-          const audioUri = await stopRecording();
-
-          // Transcribe and extract amount
-          const amount = await transcribeAndExtractAmount(audioUri);
-
-          setIsProcessing(false);
-
-          if (amount === null) {
-            Alert.alert(
-              'No Amount Detected',
-              'Could not detect payment amount. Please try again or select manually.',
-              [
-                { text: 'Try Again', style: 'cancel' },
-                {
-                  text: 'Select Manually',
-                  onPress: () => {
-                    navigation.navigate('Main' as never);
-                    // @ts-ignore
-                    navigation.navigate('Inventory');
-                  },
-                },
-              ]
-            );
-            return;
-          }
-
-          // Navigate to suggestions
-          (navigation.navigate as any)('Suggestions', { amount });
-        } catch (error: any) {
-          setIsProcessing(false);
-          setCountdown(0);
-          setErrorMessage(error.message || 'Failed to process audio.');
-          Alert.alert('Error', error.message || 'Failed to process audio');
-        }
-      }, 5000);
-
-      setAutoRecordTimer(timer);
-    } catch (error: any) {
-      setCountdown(0);
-      setErrorMessage(error.message || 'Failed to start recording.');
-      Alert.alert('Error', error.message || 'Failed to start recording');
-    }
+    setShowCustomInput(true);
   };
 
 
@@ -217,49 +156,58 @@ export default function ListenScreen() {
       <View style={styles.content}>
         <Text style={styles.title}>Listen for Payment</Text>
         <Text style={styles.subtitle}>
-          {isRecording
+          {liveTrialUsed
+            ? 'Your one live recording check has been used'
+            : isRecording
             ? 'Listening...'
             : isProcessing
             ? 'Processing...'
+            : Platform.OS === 'web'
+            ? 'Press once to start recording, press again to stop'
             : 'Press and hold to record UPI soundbox'}
         </Text>
         {errorMessage ? <Text style={styles.errorMessage}>{errorMessage}</Text> : null}
-        {!isRecording && !isProcessing && (
-          <Text style={styles.demoHint}>
-            💡 Use Demo Mode below for testing without recording
-          </Text>
-        )}
-
-        <View style={styles.micContainer}>
-          <TouchableOpacity
-            style={[
-              styles.micButton,
-              isRecording && styles.micButtonActive,
-              isProcessing && styles.micButtonProcessing,
-            ]}
-            onPressIn={handlePressIn}
-            onPressOut={handlePressOut}
-            disabled={isProcessing}
-            activeOpacity={0.8}
-          >
-            <Animated.View
+        {isCheckingTrial ? (
+          <View style={styles.micContainer}>
+            <ActivityIndicator size="large" color="#4F46E5" />
+          </View>
+        ) : !liveTrialUsed ? (
+          <View style={styles.micContainer}>
+            <TouchableOpacity
               style={[
-                styles.micIconContainer,
-                { transform: [{ scale: pulseAnim }] },
+                styles.micButton,
+                isRecording && styles.micButtonActive,
+                isProcessing && styles.micButtonProcessing,
               ]}
+              onPress={Platform.OS === 'web' ? handleWebPress : undefined}
+              onPressIn={Platform.OS === 'web' ? undefined : handlePressIn}
+              onPressOut={Platform.OS === 'web' ? undefined : handlePressOut}
+              disabled={isProcessing}
+              activeOpacity={0.8}
             >
-              {isProcessing ? (
-                <ActivityIndicator size="large" color="#fff" />
-              ) : (
-                <Mic size={64} color="#fff" />
-              )}
-            </Animated.View>
-          </TouchableOpacity>
-        </View>
+              <Animated.View
+                style={[
+                  styles.micIconContainer,
+                  { transform: [{ scale: pulseAnim }] },
+                ]}
+              >
+                {isProcessing ? (
+                  <ActivityIndicator size="large" color="#fff" />
+                ) : (
+                  <Mic size={64} color="#fff" />
+                )}
+              </Animated.View>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         <Text style={styles.hint}>
-          {isRecording
-            ? '🎙️ Recording... Release to process'
+          {liveTrialUsed
+            ? 'Use the amount-entry option below to continue testing.'
+            : isRecording
+            ? Platform.OS === 'web'
+              ? '🎙️ Recording... Press the microphone again to stop'
+              : '🎙️ Recording... Release to process'
             : isProcessing
             ? '⏳ Analyzing audio...'
             : ''}
@@ -273,18 +221,6 @@ export default function ListenScreen() {
           >
             <Volume2 size={20} color="#fff" />
             <Text style={styles.simulateButtonText}>Simulate UPI Soundbox</Text>
-            {/* <Text style={styles.simulateButtonSubtext}>(Auto-records 5 sec)</Text> */}
-          </TouchableOpacity>
-
-          <Text style={styles.orText}>or</Text>
-
-          <TouchableOpacity 
-            style={styles.demoButton} 
-            onPress={handleDemoMode}
-            disabled={isRecording || isProcessing}
-          >
-            <Play size={20} color="#4F46E5" />
-            <Text style={styles.demoButtonText}>Demo Mode</Text>
           </TouchableOpacity>
         </View>
       </View>

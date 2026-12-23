@@ -35,12 +35,14 @@ AI-powered inventory management for Indian kirana stores.
 5. Add these Vercel environment variables and redeploy:
    - `EXPO_PUBLIC_SUPABASE_URL`
    - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
    - `GEMINI_API_KEY` (server-only; do not add the `EXPO_PUBLIC_` prefix)
-   - `GEMINI_MODEL` (optional; defaults to `gemini-2.5-flash`)
+   - `GEMINI_MODEL` (optional; defaults to `gemini-3.5-flash-lite`)
 
 The Gemini endpoints require a valid Supabase account and enforce a limit of 20 AI requests per account per UTC day. The Gemini key is only read by server functions. Supabase row-level security restricts shop data to its owner. The Supabase anon key is public by design; never use a Supabase service-role key in the app.
 
-Shop data is synced from the web app to Supabase. Existing data saved by older app versions on a device is not automatically imported into a new account. Local file/blob references for product photos are not synced as durable assets; photos are sent to Gemini only when the user runs shelf analysis. Background UPI detection is native-only; the web app supports user-started audio recording over HTTPS where the browser allows microphone access. Add a privacy policy before public launch and disclose that relevant shop details, images, and audio are sent to Gemini when a user invokes AI features.
+Shop data is synced from the web app to Supabase. Existing data saved by older app versions on a device is not automatically imported into a new account. Local file/blob references for product photos are not synced as durable assets; photos are sent to Gemini only when the user runs shelf analysis. Each authenticated account may use the live Gemini voice-recording check once. This limit is enforced by the Supabase `consume_live_voice_trial()` function and is not reset by clearing shop data or signing out. Background UPI detection is native-only; the web app supports user-started audio recording over HTTPS where the browser allows microphone access. Add a privacy policy before public launch and disclose that relevant shop details, images, and audio are sent to Gemini when a user invokes AI features.
 
 ## Tech stack
 

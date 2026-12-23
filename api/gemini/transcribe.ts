@@ -1,10 +1,14 @@
 import {
   authenticateRequest,
   consumeDailyQuota,
+  consumeLiveVoiceTrial,
   generateContent,
   getErrorResponse,
   jsonResponse,
+  readRequestJson,
 } from '../../server/gemini';
+
+export const config = { runtime: 'edge' };
 
 const ALLOWED_AUDIO_TYPES = [
   'audio/mp4',
@@ -20,7 +24,7 @@ export default async function handler(request: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    body = await request.json();
+    body = await readRequestJson(request);
   } catch {
     return jsonResponse({ error: 'Request body must be valid JSON.' }, 400);
   }
@@ -36,6 +40,9 @@ export default async function handler(request: Request): Promise<Response> {
   ) {
     return jsonResponse({ error: 'Invalid or oversized audio recording.' }, 400);
   }
+
+  const trialError = await consumeLiveVoiceTrial(authenticated.client);
+  if (trialError) return trialError;
 
   const quotaError = await consumeDailyQuota(authenticated.client);
   if (quotaError) return quotaError;

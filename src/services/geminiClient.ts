@@ -4,9 +4,15 @@ export async function callGemini<T>(
   endpoint: string,
   payload: Record<string, unknown>
 ): Promise<T> {
-  const { data, error } = await getSupabaseClient().auth.getSession();
-  if (error) {
-    throw error;
+  const client = getSupabaseClient();
+  let { data, error } = await client.auth.getSession();
+  if (error) throw error;
+
+  if (!data.session) {
+    const refreshed = await client.auth.refreshSession();
+    data = refreshed.data;
+    error = refreshed.error;
+    if (error) throw error;
   }
   if (!data.session) {
     throw new Error('Please sign in again to use AI features.');
@@ -38,4 +44,11 @@ export async function callGemini<T>(
   }
 
   return result as T;
+}
+
+export async function hasUsedLiveVoiceTrial(): Promise<boolean> {
+  const client = getSupabaseClient();
+  const { data, error } = await client.rpc('has_used_live_voice_trial');
+  if (error) throw error;
+  return data === true;
 }

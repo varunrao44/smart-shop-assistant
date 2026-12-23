@@ -108,59 +108,88 @@ export default function DashboardScreen() {
   };
 
   const handleClearSampleData = () => {
+    const confirmClear = () => {
+      void (async () => {
+        try {
+          await clearDemoData();
+          Alert.alert('Success', 'Sample data cleared');
+        } catch (error) {
+          Alert.alert(
+            'Error',
+            error instanceof Error ? error.message : 'Failed to clear sample data.'
+          );
+        }
+      })();
+    };
+
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm('This will remove all sample products and transactions. Continue?')) {
+        confirmClear();
+      }
+      return;
+    }
+
     Alert.alert(
       'Clear Sample Data',
       'This will remove all sample products and transactions. Continue?',
       [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Clear',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await clearDemoData();
-              Alert.alert('Success', 'Sample data cleared');
-            } catch (error) {
-              Alert.alert(
-                'Error',
-                error instanceof Error ? error.message : 'Failed to clear sample data.'
-              );
-            }
-          },
-        },
+        { text: 'Clear', style: 'destructive', onPress: confirmClear },
       ]
     );
   };
 
   const handleResetApp = () => {
+    const confirmReset = () => {
+      void (async () => {
+        try {
+          await clearAccountData();
+          useInventoryStore.setState({ products: [] });
+          useSalesStore.setState({
+            sales: [],
+            totalToday: 0,
+            lastTenSales: [],
+            hourlyStats: {},
+            comboStats: {},
+          });
+          useRestockStore.setState({ restocks: [] });
+          useChatStore.setState({ messages: [] });
+          useDetectorStore.getState().clearHistory();
+          await Promise.all([
+            useShopContextStore.getState().loadFromStorage(),
+            useInventoryStore.getState().loadFromStorage(),
+            useSalesStore.getState().loadFromStorage(),
+            useRestockStore.getState().loadFromStorage(),
+            useDetectorStore.getState().loadFromStorage(),
+            useChatStore.getState().loadFromStorage(),
+          ]);
+          Alert.alert('Success', 'Account data cleared.');
+        } catch (error) {
+          Alert.alert(
+            'Error',
+            error instanceof Error ? error.message : 'Failed to clear account data.'
+          );
+        }
+      })();
+    };
+
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (
+        window.confirm(
+          'This clears all shop data, chat history, and detection history for your account. Continue?'
+        )
+      ) {
+        confirmReset();
+      }
+      return;
+    }
+
     Alert.alert(
       'Reset App Data',
       'This clears all shop data, chat history, and detection history for your account. Continue?',
       [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await clearAccountData();
-              await Promise.all([
-                useInventoryStore.getState().loadFromStorage(),
-                useSalesStore.getState().loadFromStorage(),
-                useRestockStore.getState().loadFromStorage(),
-                useDetectorStore.getState().loadFromStorage(),
-                useShopContextStore.getState().loadFromStorage(),
-                useChatStore.getState().loadFromStorage(),
-              ]);
-              Alert.alert('Success', 'Account data cleared.');
-            } catch (error) {
-              Alert.alert(
-                'Error',
-                error instanceof Error ? error.message : 'Failed to clear account data.'
-              );
-            }
-          },
-        },
+        { text: 'Reset', style: 'destructive', onPress: confirmReset },
       ]
     );
   };

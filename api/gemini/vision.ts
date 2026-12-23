@@ -4,7 +4,10 @@ import {
   generateContent,
   getErrorResponse,
   jsonResponse,
+  readRequestJson,
 } from '../../server/gemini';
+
+export const config = { runtime: 'edge' };
 
 export default async function handler(request: Request): Promise<Response> {
   const authenticated = await authenticateRequest(request);
@@ -12,7 +15,7 @@ export default async function handler(request: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    body = await request.json();
+    body = await readRequestJson(request);
   } catch {
     return jsonResponse({ error: 'Request body must be valid JSON.' }, 400);
   }
