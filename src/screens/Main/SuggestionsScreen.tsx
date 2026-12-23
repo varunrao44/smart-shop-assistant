@@ -8,6 +8,7 @@ import {
   Image,
   Alert,
   Modal,
+  Platform,
   TextInput,
   FlatList,
 } from 'react-native';
@@ -42,6 +43,7 @@ export default function SuggestionsScreen() {
   const [showManualModal, setShowManualModal] = useState(false);
   const [selectedItems, setSelectedItems] = useState<Array<{ product: any; quantity: number }>>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isProcessingSale, setIsProcessingSale] = useState(false);
 
   useEffect(() => {
     // Generate suggestions with learning data
@@ -65,6 +67,15 @@ export default function SuggestionsScreen() {
   }, [amount, products]);
 
   const handleConfirm = (suggestion: SuggestedCombination) => {
+    if (isProcessingSale) return;
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm(`Confirm sale of ₹${suggestion.total}?`)) {
+        processSale(suggestion);
+      }
+      return;
+    }
+
     Alert.alert(
       'Confirm Sale',
       `Confirm sale of ₹${suggestion.total}?`,
@@ -195,6 +206,8 @@ export default function SuggestionsScreen() {
   };
 
   const processSale = (suggestion: SuggestedCombination) => {
+    if (isProcessingSale) return;
+    setIsProcessingSale(true);
     try {
       // Deduct stock for each item
       suggestion.items.forEach(({ product, quantity }) => {
@@ -214,8 +227,11 @@ export default function SuggestionsScreen() {
       addSale({
         timestamp: Date.now(),
         amount: suggestion.total,
-        items: suggestion.items.map((item) => item.product.id),
+        items: suggestion.items.flatMap((item) =>
+          Array(item.quantity).fill(item.product.id)
+        ),
       });
+      setIsProcessingSale(false);
 
       // Navigate to dashboard
       Alert.alert('Success!', `Sale of ₹${suggestion.total} recorded`, [
@@ -234,6 +250,7 @@ export default function SuggestionsScreen() {
         },
       ]);
     } catch (error) {
+      setIsProcessingSale(false);
       Alert.alert('Error', 'Failed to process sale. Please try again.');
     }
   };
@@ -300,8 +317,12 @@ export default function SuggestionsScreen() {
           <Text style={styles.totalAmount}>₹{suggestion.total}</Text>
         </View>
         <TouchableOpacity
-          style={styles.confirmButton}
+          style={[
+            styles.confirmButton,
+            isProcessingSale && styles.confirmButtonDisabled,
+          ]}
           onPress={() => handleConfirm(suggestion)}
+          disabled={isProcessingSale}
         >
           <Check size={20} color="#fff" />
           <Text style={styles.confirmButtonText}>Confirm</Text>
@@ -689,6 +710,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 12,
+  },
+  confirmButtonDisabled: {
+    opacity: 0.6,
   },
   confirmButtonText: {
     color: '#fff',
